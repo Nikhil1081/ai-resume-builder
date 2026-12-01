@@ -112,6 +112,15 @@
                             <label for="target-role">Target Role *</label>
                             <input type="text" id="target-role" name="targetRole" required placeholder="Software Engineer">
                         </div>
+                        <div class="form-group">
+                            <label for="template-search">Find a resume template</label>
+                            <input type="search" id="template-search" placeholder="Search role or industry">
+                            <label for="resume-template">Resume template *</label>
+                            <select id="resume-template" name="templateId" required>
+                                <option value="">Loading templates...</option>
+                            </select>
+                            <p id="template-count" aria-live="polite">Loading templates...</p>
+                        </div>
                     </div>
 
                     <h2>💼 Professional Details</h2>

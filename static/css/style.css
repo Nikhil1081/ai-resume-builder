@@ -191,7 +191,7 @@ body {
 
 .resume-header {
     text-align: center;
-    border-bottom: 3px solid #667eea;
+    border-bottom: 3px solid var(--resume-accent, #667eea);
     padding-bottom: 20px;
     margin-bottom: 30px;
 }
@@ -207,12 +207,17 @@ body {
     font-size: 0.95rem;
 }
 
+.resume-template-name {
+    color: var(--resume-accent, #667eea);
+    font-weight: 600;
+}
+
 .resume-section {
     margin-bottom: 25px;
 }
 
 .resume-section h3 {
-    color: #667eea;
+    color: var(--resume-accent, #667eea);
     font-size: 1.3rem;
     margin-bottom: 15px;
     padding-bottom: 8px;

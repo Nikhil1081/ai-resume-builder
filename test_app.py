@@ -6,11 +6,13 @@ Run with: pytest test_app.py
 import pytest
 import json
 from app import app
+from resume_templates import get_resume_template, get_resume_templates
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     """Create test client"""
     app.config['TESTING'] = True
+    monkeypatch.setitem(app.config, 'LOGIN_DISABLED', True)
     with app.test_client() as client:
         yield client
 
@@ -34,6 +36,7 @@ def test_generate_resume_valid_data(client):
         'email': 'test@example.com',
         'phone': '+1234567890',
         'targetRole': 'Software Engineer',
+        'templateId': 'data-scientist',
         'skills': 'Python, JavaScript',
         'education': 'B.Tech CS',
         'experience': 'Intern at Tech Corp',
@@ -48,6 +51,27 @@ def test_generate_resume_valid_data(client):
     assert response.status_code == 200
     result = json.loads(response.data)
     assert 'success' in result
+    assert result['template']['id'] == 'data-scientist'
+
+def test_resume_template_catalog(client):
+    templates = get_resume_templates()
+    template_ids = [template['id'] for template in templates]
+
+    response = client.get('/api/resume-templates')
+
+    assert response.status_code == 200
+    assert response.json['total'] == len(templates)
+    assert response.json['total'] > 100
+    assert len(template_ids) == len(set(template_ids))
+    assert get_resume_template('software-engineer')['category'] == 'Technology'
+    assert get_resume_template('not-a-template') is None
+
+def test_generate_resume_rejects_unknown_template(client):
+    response = client.post('/api/generate-resume',
+                          json={'templateId': 'not-a-template'},
+                          content_type='application/json')
+
+    assert response.status_code == 400
 
 def test_generate_cover_letter(client):
     """Test cover letter generation"""
@@ -81,7 +105,8 @@ def test_download_pdf(client):
             'name': 'Test User',
             'email': 'test@example.com',
             'phone': '+1234567890'
-        }
+        },
+        'templateId': 'data-scientist'
     }
     
     response = client.post('/api/download-pdf',
@@ -90,6 +115,18 @@ def test_download_pdf(client):
     
     assert response.status_code == 200
     assert response.content_type == 'application/pdf'
+    assert response.data.startswith(b'%PDF')
+
+def test_download_pdf_rejects_unknown_template(client):
+    response = client.post('/api/download-pdf',
+                          json={
+                              'resumeData': {},
+                              'personalInfo': {},
+                              'templateId': 'not-a-template'
+                          },
+                          content_type='application/json')
+
+    assert response.status_code == 400
 
 def test_invalid_endpoint(client):
     """Test invalid endpoint returns 404"""

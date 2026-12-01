@@ -13,6 +13,7 @@ An intelligent web application that helps students create professional resumes, 
 - **Smart Cover Letter Writer**: Generates personalized cover letters for specific companies and roles
 - **Portfolio Builder**: Creates beautiful, responsive portfolio websites showcasing your projects
 - **PDF Export**: Download your resume as a professional PDF document
+- **136 Resume Templates**: Search 16 general formats and 120 role-focused options with tailored section order and accent colors
 - **ATS-Friendly**: Optimized for Applicant Tracking Systems
 - **Responsive Design**: Works seamlessly on desktop, tablet, and mobile devices
 
@@ -219,12 +220,16 @@ Generates an AI-powered resume
   "email": "john@example.com",
   "phone": "+1234567890",
   "targetRole": "Software Engineer",
+  "templateId": "software-engineer",
   "skills": "Python, JavaScript, React",
   "education": "B.Tech Computer Science",
   "experience": "Intern at Tech Corp",
   "projects": "E-commerce platform, ML classifier"
 }
 ```
+
+### GET `/api/resume-templates`
+Returns the searchable catalog of 136 resume templates.
 
 ### POST `/api/generate-cover-letter`
 Creates a personalized cover letter
@@ -278,7 +283,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🔮 Future Enhancements
 
-- [ ] Multiple resume templates
+- [x] Multiple resume templates (136 general and role-focused options)
 - [ ] LinkedIn profile integration
 - [ ] Resume parsing and optimization
 - [ ] Interview preparation tips
