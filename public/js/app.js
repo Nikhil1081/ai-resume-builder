@@ -1,4 +1,71 @@
 // Tab Navigation
+const resumeTemplateSelect = document.getElementById('resume-template');
+const resumeTemplateSearch = document.getElementById('template-search');
+const resumeTemplateCount = document.getElementById('template-count');
+let resumeTemplates = [];
+
+function renderResumeTemplateOptions(query = '') {
+    const searchTerm = query.trim().toLowerCase();
+    const previousSelection = resumeTemplateSelect.value;
+    const matches = resumeTemplates.filter(template =>
+        `${template.name} ${template.category} ${template.description}`.toLowerCase().includes(searchTerm)
+    );
+
+    resumeTemplateSelect.replaceChildren();
+    if (!matches.length) {
+        resumeTemplateSelect.add(new Option('No matching templates', ''));
+        resumeTemplateCount.textContent = `No templates match your search (${resumeTemplates.length} available).`;
+        return;
+    }
+
+    const groups = new Map();
+    matches.forEach(template => {
+        if (!groups.has(template.category)) {
+            const group = document.createElement('optgroup');
+            group.label = template.category;
+            groups.set(template.category, group);
+            resumeTemplateSelect.add(group);
+        }
+        groups.get(template.category).appendChild(new Option(template.name, template.id));
+    });
+
+    const selectionIsVisible = matches.some(template => template.id === previousSelection);
+    if (selectionIsVisible) {
+        resumeTemplateSelect.value = previousSelection;
+    } else if (!searchTerm && matches.some(template => template.id === 'classic')) {
+        resumeTemplateSelect.value = 'classic';
+    } else {
+        resumeTemplateSelect.value = '';
+    }
+    resumeTemplateCount.textContent = `Showing ${matches.length} of ${resumeTemplates.length} templates.`;
+}
+
+async function loadResumeTemplates() {
+    try {
+        const response = await fetch('/api/resume-templates');
+        if (!response.ok) {
+            throw new Error(`Template request failed (${response.status})`);
+        }
+        const data = await response.json();
+        if (!Array.isArray(data.templates) || data.templates.length <= 100) {
+            throw new Error('The server returned an invalid resume template catalog.');
+        }
+        resumeTemplates = data.templates;
+        renderResumeTemplateOptions();
+    } catch (error) {
+        resumeTemplateSelect.replaceChildren(new Option('Template list unavailable', ''));
+        resumeTemplateSelect.disabled = true;
+        resumeTemplateSearch.disabled = true;
+        resumeTemplateCount.textContent = 'Could not load templates. Check the server and refresh.';
+        console.error(error);
+    }
+}
+
+resumeTemplateSearch.addEventListener('input', () => {
+    renderResumeTemplateOptions(resumeTemplateSearch.value);
+});
+loadResumeTemplates();
+
 function showTab(tabName) {
     // Hide all tabs
     const tabs = document.querySelectorAll('.tab-content');
@@ -27,6 +94,7 @@ document.getElementById('resume-form').addEventListener('submit', async (e) => {
         email: document.getElementById('email').value,
         phone: document.getElementById('phone').value,
         targetRole: document.getElementById('target-role').value,
+        templateId: resumeTemplateSelect.value,
         skills: document.getElementById('skills').value,
         education: document.getElementById('education').value,
         experience: document.getElementById('experience').value,
@@ -47,7 +115,7 @@ document.getElementById('resume-form').addEventListener('submit', async (e) => {
         const data = await response.json();
 
         if (data.success) {
-            displayResume(data.resume, data.personalInfo);
+            displayResume(data.resume, data.personalInfo, data.template);
             document.getElementById('resume-preview').style.display = 'block';
             document.getElementById('resume-preview').scrollIntoView({ behavior: 'smooth' });
         } else {
@@ -100,39 +168,24 @@ document.getElementById('cover-letter-form').addEventListener('submit', async (e
 });
 
 // Display Resume
-function displayResume(resume, personalInfo) {
-    let html = `
-        <div class="resume-header">
-            <h2 class="resume-name">${personalInfo.name}</h2>
-            <p class="resume-contact">${personalInfo.email} | ${personalInfo.phone}</p>
-        </div>
-    `;
-
-    // Summary
-    if (resume.summary) {
-        html += `
+function displayResume(resume, personalInfo, template = {}) {
+    const accent = template.accent || '#667eea';
+    const sectionRenderers = {
+        summary: () => resume.summary ? `
             <div class="resume-section">
                 <h3>Professional Summary</h3>
                 <p>${resume.summary}</p>
             </div>
-        `;
-    }
-
-    // Skills
-    if (resume.skills && resume.skills.length > 0) {
-        html += `
+        ` : '',
+        skills: () => resume.skills && resume.skills.length ? `
             <div class="resume-section">
                 <h3>Skills</h3>
                 <div class="skills-list">
                     ${resume.skills.map(skill => `<span class="skill-tag">${skill.trim()}</span>`).join('')}
                 </div>
             </div>
-        `;
-    }
-
-    // Experience
-    if (resume.experience && resume.experience.length > 0) {
-        html += `
+        ` : '',
+        experience: () => resume.experience && resume.experience.length ? `
             <div class="resume-section">
                 <h3>Experience</h3>
                 ${resume.experience.map(exp => `
@@ -143,12 +196,8 @@ function displayResume(resume, personalInfo) {
                     </div>
                 `).join('')}
             </div>
-        `;
-    }
-
-    // Education
-    if (resume.education && resume.education.length > 0) {
-        html += `
+        ` : '',
+        education: () => resume.education && resume.education.length ? `
             <div class="resume-section">
                 <h3>Education</h3>
                 ${resume.education.map(edu => `
@@ -159,12 +208,8 @@ function displayResume(resume, personalInfo) {
                     </div>
                 `).join('')}
             </div>
-        `;
-    }
-
-    // Projects
-    if (resume.projects && resume.projects.length > 0) {
-        html += `
+        ` : '',
+        projects: () => resume.projects && resume.projects.length ? `
             <div class="resume-section">
                 <h3>Projects</h3>
                 ${resume.projects.map(proj => `
@@ -175,13 +220,28 @@ function displayResume(resume, personalInfo) {
                     </div>
                 `).join('')}
             </div>
-        `;
-    }
+        ` : ''
+    };
+    const sections = (template.sections || ['summary', 'skills', 'experience', 'education', 'projects'])
+        .map(section => sectionRenderers[section]?.() || '')
+        .join('');
+    const html = `
+        <div class="resume-header" style="--resume-accent: ${accent}">
+            <h2 class="resume-name">${personalInfo.name}</h2>
+            <p class="resume-contact">${personalInfo.email} | ${personalInfo.phone}</p>
+            <p class="resume-template-name">${template.name || 'Classic ATS'} template</p>
+        </div>
+        ${sections}
+    `;
 
     document.getElementById('resume-content').innerHTML = html;
     
     // Store resume data for PDF download
-    window.currentResume = { resumeData: resume, personalInfo: personalInfo };
+    window.currentResume = {
+        resumeData: resume,
+        personalInfo: personalInfo,
+        templateId: template.id || 'classic'
+    };
 }
 
 // Download PDF

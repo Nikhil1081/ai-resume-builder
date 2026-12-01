@@ -13,6 +13,7 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, Tabl
 from reportlab.lib import colors
 import json
 from models import db, User
+from resume_templates import get_resume_template, get_resume_templates
 
 load_dotenv()
 
@@ -111,11 +112,16 @@ def logout():
     flash('You have been logged out.', 'info')
     return redirect(url_for('login'))
 
+@app.route('/api/resume-templates', methods=['GET'])
+def list_resume_templates():
+    templates = get_resume_templates()
+    return jsonify({'templates': templates, 'total': len(templates)})
+
 @app.route('/api/generate-resume', methods=['POST'])
 @login_required
 def generate_resume():
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         
         # Extract user data
         name = data.get('name', '')
@@ -126,6 +132,9 @@ def generate_resume():
         experience = data.get('experience', '')
         projects = data.get('projects', '')
         target_role = data.get('targetRole', '')
+        template = get_resume_template(data.get('templateId', 'classic'))
+        if template is None:
+            return jsonify({'success': False, 'error': 'Resume template not found.'}), 400
         
         # Create prompt for AI
         prompt = f"""Generate a professional, tailored resume content for the following student:
@@ -134,6 +143,8 @@ Name: {name}
 Email: {email}
 Phone: {phone}
 Target Role: {target_role}
+Resume template: {template['name']} ({template['category']})
+Prioritize these sections in order: {', '.join(template['sections'])}
 
 Skills: {skills}
 Education: {education}
@@ -201,7 +212,8 @@ Return the resume in the following JSON format:
                 'name': name,
                 'email': email,
                 'phone': phone
-            }
+            },
+            'template': template
         })
     
     except Exception as e:
@@ -277,9 +289,13 @@ Sincerely,
 @login_required
 def download_pdf():
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         resume_data = data.get('resumeData', {})
         personal_info = data.get('personalInfo', {})
+        template_id = data.get('templateId', 'classic')
+        template = get_resume_template(template_id)
+        if template is None:
+            return jsonify({'success': False, 'error': 'Resume template not found.'}), 400
         
         # Create PDF
         buffer = BytesIO()
@@ -304,7 +320,7 @@ def download_pdf():
             'CustomHeading',
             parent=styles['Heading2'],
             fontSize=14,
-            textColor=colors.HexColor('#3498db'),
+            textColor=colors.HexColor(template['accent']),
             spaceAfter=12,
             spaceBefore=12
         )
@@ -316,49 +332,8 @@ def download_pdf():
         contact = f"{personal_info.get('email', '')} | {personal_info.get('phone', '')}"
         elements.append(Paragraph(contact, styles['Normal']))
         elements.append(Spacer(1, 0.2*inch))
-        
-        # Add summary
-        if resume_data.get('summary'):
-            elements.append(Paragraph("PROFESSIONAL SUMMARY", heading_style))
-            elements.append(Paragraph(resume_data['summary'], styles['Normal']))
-            elements.append(Spacer(1, 0.15*inch))
-        
-        # Add skills
-        if resume_data.get('skills'):
-            elements.append(Paragraph("SKILLS", heading_style))
-            skills_text = " • ".join(resume_data['skills'][:10])
-            elements.append(Paragraph(skills_text, styles['Normal']))
-            elements.append(Spacer(1, 0.15*inch))
-        
-        # Add experience
-        if resume_data.get('experience'):
-            elements.append(Paragraph("EXPERIENCE", heading_style))
-            for exp in resume_data['experience'][:3]:
-                exp_title = f"<b>{exp.get('title', '')}</b> - {exp.get('company', '')}"
-                elements.append(Paragraph(exp_title, styles['Normal']))
-                elements.append(Paragraph(exp.get('duration', ''), styles['Normal']))
-                elements.append(Paragraph(exp.get('description', ''), styles['Normal']))
-                elements.append(Spacer(1, 0.1*inch))
-        
-        # Add education
-        if resume_data.get('education'):
-            elements.append(Paragraph("EDUCATION", heading_style))
-            for edu in resume_data['education'][:2]:
-                edu_text = f"<b>{edu.get('degree', '')}</b> - {edu.get('institution', '')} ({edu.get('year', '')})"
-                elements.append(Paragraph(edu_text, styles['Normal']))
-                if edu.get('details'):
-                    elements.append(Paragraph(edu['details'], styles['Normal']))
-                elements.append(Spacer(1, 0.1*inch))
-        
-        # Add projects
-        if resume_data.get('projects'):
-            elements.append(Paragraph("PROJECTS", heading_style))
-            for proj in resume_data['projects'][:3]:
-                proj_title = f"<b>{proj.get('name', '')}</b>"
-                elements.append(Paragraph(proj_title, styles['Normal']))
-                elements.append(Paragraph(proj.get('description', ''), styles['Normal']))
-                elements.append(Paragraph(f"<i>Technologies: {proj.get('technologies', '')}</i>", styles['Normal']))
-                elements.append(Spacer(1, 0.1*inch))
+        for section in template['sections']:
+            _append_resume_section(elements, section, resume_data, heading_style, styles)
         
         # Build PDF
         doc.build(elements)
@@ -368,6 +343,42 @@ def download_pdf():
     
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _append_resume_section(elements, section, resume_data, heading_style, styles):
+    if section == 'summary' and resume_data.get('summary'):
+        elements.append(Paragraph('PROFESSIONAL SUMMARY', heading_style))
+        elements.append(Paragraph(resume_data['summary'], styles['Normal']))
+        elements.append(Spacer(1, 0.15*inch))
+    elif section == 'skills' and resume_data.get('skills'):
+        elements.append(Paragraph('SKILLS', heading_style))
+        skills_text = ' • '.join(resume_data['skills'][:10])
+        elements.append(Paragraph(skills_text, styles['Normal']))
+        elements.append(Spacer(1, 0.15*inch))
+    elif section == 'experience' and resume_data.get('experience'):
+        elements.append(Paragraph('EXPERIENCE', heading_style))
+        for exp in resume_data['experience'][:3]:
+            exp_title = f"<b>{exp.get('title', '')}</b> - {exp.get('company', '')}"
+            elements.append(Paragraph(exp_title, styles['Normal']))
+            elements.append(Paragraph(exp.get('duration', ''), styles['Normal']))
+            elements.append(Paragraph(exp.get('description', ''), styles['Normal']))
+            elements.append(Spacer(1, 0.1*inch))
+    elif section == 'education' and resume_data.get('education'):
+        elements.append(Paragraph('EDUCATION', heading_style))
+        for edu in resume_data['education'][:2]:
+            edu_text = f"<b>{edu.get('degree', '')}</b> - {edu.get('institution', '')} ({edu.get('year', '')})"
+            elements.append(Paragraph(edu_text, styles['Normal']))
+            if edu.get('details'):
+                elements.append(Paragraph(edu['details'], styles['Normal']))
+            elements.append(Spacer(1, 0.1*inch))
+    elif section == 'projects' and resume_data.get('projects'):
+        elements.append(Paragraph('PROJECTS', heading_style))
+        for proj in resume_data['projects'][:3]:
+            proj_title = f"<b>{proj.get('name', '')}</b>"
+            elements.append(Paragraph(proj_title, styles['Normal']))
+            elements.append(Paragraph(proj.get('description', ''), styles['Normal']))
+            elements.append(Paragraph(f"<i>Technologies: {proj.get('technologies', '')}</i>", styles['Normal']))
+            elements.append(Spacer(1, 0.1*inch))
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))

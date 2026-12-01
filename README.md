@@ -13,6 +13,7 @@ An intelligent web application that helps students create professional resumes, 
 - **Smart Cover Letter Writer**: Generates personalized cover letters for specific companies and roles
 - **Portfolio Builder**: Creates beautiful, responsive portfolio websites showcasing your projects
 - **PDF Export**: Download your resume as a professional PDF document
+- **136 Resume Templates**: Search 16 general formats and 120 role-focused options with tailored section order and accent colors
 - **ATS-Friendly**: Optimized for Applicant Tracking Systems
 - **Responsive Design**: Works seamlessly on desktop, tablet, and mobile devices
 
@@ -98,50 +99,23 @@ gunicorn app:app
 
 Visit `http://localhost:5000` in your browser.
 
-## 🌐 Deployment on Google Cloud Run (Firebase)
+## 🌐 Firebase Hosting and Functions
 
-### Quick Deploy - Windows
+The app is configured for Firebase Hosting, with `/api/**` requests rewritten to
+the `ai_resume_builder_api` Cloud Function. Its dedicated site is
+`https://ai-resume-builder-1081.web.app` in the `ats-universal-ai` Firebase project;
+the project's other Hosting sites are not used by this app.
 
-1. **Install Google Cloud CLI**: Download from [cloud.google.com/sdk](https://cloud.google.com/sdk/docs/install)
-
-2. **Login and Setup**:
-```powershell
-gcloud auth login
-gcloud config set project YOUR_PROJECT_ID
-```
-
-3. **Deploy with one command**:
-```powershell
-.\deploy-firebase.bat
-```
-
-Enter your Grok API key when prompted, and you're done!
-
-### Manual Deployment Steps
+Deploy from the repository root with the Firebase CLI:
 
 ```powershell
-# Login to Google Cloud
-gcloud auth login
-
-# Set your project (create one at console.cloud.google.com)
-gcloud config set project YOUR_PROJECT_ID
-
-# Enable required APIs
-gcloud services enable run.googleapis.com
-gcloud services enable containerregistry.googleapis.com
-
-# Deploy to Cloud Run
-gcloud run deploy ai-resume-builder `
-  --source . `
-  --platform managed `
-  --region us-central1 `
-  --allow-unauthenticated `
-  --set-env-vars "XAI_API_KEY=your_key_here"
+firebase deploy --only functions,hosting
 ```
 
-Your app will be live at: `https://ai-resume-builder-xxxxx-uc.a.run.app`
-
-📖 **Detailed instructions**: See [FIREBASE_DEPLOYMENT.md](FIREBASE_DEPLOYMENT.md)
+Deploying Cloud Functions requires the Firebase project to use the Blaze plan.
+To enable Grok generation, attach an `XAI_API_KEY` secret to the deployed
+function as a runtime environment variable in Google Cloud Console. Do not
+commit the key. Without it, the API uses its local fallback content.
 
 ## 📱 Usage Guide
 
@@ -178,9 +152,11 @@ Your app will be live at: `https://ai-resume-builder-xxxxx-uc.a.run.app`
 ```
 ai-resume-builder/
 ├── app.py                  # Flask application
+├── resume_templates.py     # Shared 136-template catalog API
 ├── requirements.txt        # Python dependencies
 ├── Dockerfile             # Container configuration
 ├── firebase.json          # Firebase configuration
+├── functions/             # Firebase Functions backend and catalog
 ├── runtime.txt            # Python version
 ├── .env.example           # Environment variables template
 ├── .gitignore            # Git ignore rules
@@ -219,12 +195,16 @@ Generates an AI-powered resume
   "email": "john@example.com",
   "phone": "+1234567890",
   "targetRole": "Software Engineer",
+  "templateId": "software-engineer",
   "skills": "Python, JavaScript, React",
   "education": "B.Tech Computer Science",
   "experience": "Intern at Tech Corp",
   "projects": "E-commerce platform, ML classifier"
 }
 ```
+
+### GET `/api/resume-templates`
+Returns the searchable catalog of 136 resume templates.
 
 ### POST `/api/generate-cover-letter`
 Creates a personalized cover letter
@@ -278,7 +258,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🔮 Future Enhancements
 
-- [ ] Multiple resume templates
+- [x] Multiple resume templates (136 general and role-focused options)
 - [ ] LinkedIn profile integration
 - [ ] Resume parsing and optimization
 - [ ] Interview preparation tips
