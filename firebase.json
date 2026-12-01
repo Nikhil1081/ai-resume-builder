@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "ai-resume-builder-1081",
     "public": "public",
     "ignore": [
       "firebase.json",
@@ -10,7 +11,10 @@
     "rewrites": [
       {
         "source": "/api/**",
-        "function": "app"
+        "function": {
+          "functionId": "ai_resume_builder_api",
+          "region": "us-central1"
+        }
       },
       {
         "source": "**",
@@ -20,7 +24,7 @@
   },
   "functions": [
     {
-      "source": ".",
+      "source": "functions",
       "codebase": "default",
       "runtime": "python311"
     }
